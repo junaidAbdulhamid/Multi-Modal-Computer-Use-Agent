@@ -1,0 +1,171 @@
+# Module 1.2: Browser Session Manager
+
+**Status:** Planned (not implemented)
+**Depends on:** [Module 1.1](module-1.1-core-contracts.md) (core contracts, interfaces, tests and ADRs)
+**Next module:** Module 1.3 must not start without explicit authorization.
+
+This document is the build brief for Module 1.2. It follows [AGENTS.md](../../AGENTS.md). Every capability described here is **planned** until the implementation lands and the acceptance checks pass.
+
+## 1. Before you start
+
+Read `AGENTS.md`, the Module 1.1 contracts, interfaces, tests and ADRs before implementing. Preserve the established architectural boundaries.
+
+## 2. Objective
+
+Implement asynchronous Chromium browser lifecycle management and browser session allocation using Playwright.
+
+This is **infrastructure only**. Do not implement agent reasoning, perception, grounding, verification, skill replay or Temporal.
+
+## 3. Files
+
+| Path | Purpose |
+|------|---------|
+| `grounded/browser/__init__.py` | Public exports for the browser package |
+| `grounded/browser/config.py` | `BrowserConfig` and `BrowserSessionConfig` |
+| `grounded/browser/errors.py` | Typed exceptions |
+| `grounded/browser/session.py` | `BrowserSession` runtime object |
+| `grounded/browser/manager.py` | `BrowserManager` |
+| `tests/unit/test_browser_config.py` | Config validation tests |
+| `tests/unit/test_browser_manager.py` | Manager and session tests using mocks |
+| `tests/integration/test_browser_manager.py` | Tests against real headless Chromium |
+| `examples/browser_session.py` | Standalone example |
+
+Also update `pyproject.toml`, the README and the relevant ADRs.
+
+## 4. Requirements
+
+### 4.1 BrowserConfig and BrowserSessionConfig
+
+- Pydantic v2 contracts that use the existing `GroundedModel`.
+- Validate:
+  - headless mode
+  - maximum session capacity
+  - launch timeout
+  - viewport
+  - locale
+  - timezone
+  - operation timeout
+- Keep browser-level settings (`BrowserConfig`) separate from session-level settings (`BrowserSessionConfig`).
+
+### 4.2 BrowserSession
+
+- A runtime object that holds:
+  - a UUID
+  - the Playwright `BrowserContext`
+  - the initial `Page`
+  - a UTC creation timestamp
+- Use a dataclass or an equivalent runtime abstraction. It is **not** a serialized domain model.
+- Closure is asynchronous and idempotent.
+- Concurrent close operations are protected.
+- Resource ownership is clearly defined and documented. For example, the session owns its context and pages, and the manager owns the Playwright runtime and the browser process.
+
+### 4.3 BrowserManager
+
+The manager owns the Playwright runtime and the Chromium process.
+
+Operations:
+
+- `start()`
+- `create_session()`
+- `get_session()`
+- `close_session()`
+- `shutdown()`
+
+Behavior:
+
+- Keeps an in-memory UUID-to-session registry.
+- Enforces a configurable session capacity.
+- Uses async locks to prevent concurrent lifecycle and allocation races.
+- Supports use as an asynchronous context manager.
+- Detects disconnected browsers.
+- Handles partial initialization failures without leaking resources.
+- Attempts cleanup of all resources even when individual cleanup operations fail.
+- Defines and tests cancellation and cleanup behavior.
+- Raises typed exceptions for:
+  - unavailable browsers
+  - missing sessions
+  - capacity exhaustion
+- Does not silently swallow infrastructure failures.
+
+## 5. Architectural constraints
+
+- Browser handles must not enter serialized domain contracts.
+- No LLM or agent framework dependencies.
+- No FastAPI, Temporal, database or frontend implementation.
+- Do not introduce browser pooling or distributed session management yet.
+- Do not claim that browser contexts provide hardened tenant isolation.
+- Document that the session registry is **process-local and non-durable**.
+- Preserve the `Environment` protocol from Module 1.1. The complete adapter is implemented later, when observation infrastructure is available.
+- Do not bypass browser security protections.
+
+## 6. Tests
+
+Cover:
+
+- [ ] Browser startup and shutdown
+- [ ] Repeated lifecycle operations (double start, double shutdown, close after shutdown)
+- [ ] Session creation, retrieval and closure
+- [ ] Capacity limits
+- [ ] Concurrent allocation
+- [ ] Unique session IDs
+- [ ] Partial initialization failures
+- [ ] Browser disconnection
+- [ ] Cancellation
+- [ ] Cleanup after exceptions
+
+Test strategy:
+
+- **Unit tests** use mocks. No real browser.
+- **Integration tests** use actual headless Chromium and local HTML fixtures. No external websites.
+
+## 7. Example
+
+Add `examples/browser_session.py`, a standalone script that demonstrates:
+
+1. Browser startup
+2. Session allocation
+3. Navigation (to a local fixture)
+4. Screenshot capture
+5. Cleanup
+
+## 8. Acceptance criteria
+
+All of these must pass before the module is declared complete:
+
+```bash
+pytest -v
+ruff check .
+ruff format --check .
+mypy grounded
+```
+
+Install Chromium if necessary (for example, `playwright install chromium`).
+
+## 9. Final report
+
+Report:
+
+1. Actual test results
+2. Changed files
+3. Architectural decisions
+4. Known limitations
+5. Blockers
+
+Do not fabricate results. Do not commit changes. Do not proceed to Module 1.3 without authorization.
+
+## 10. Implementation checklist
+
+- [ ] Read `AGENTS.md` and the Module 1.1 code, tests and ADRs
+- [ ] `grounded/browser/config.py`
+- [ ] `grounded/browser/errors.py`
+- [ ] `grounded/browser/session.py`
+- [ ] `grounded/browser/manager.py`
+- [ ] `grounded/browser/__init__.py`
+- [ ] Unit tests (config and manager)
+- [ ] Integration tests with local HTML fixtures
+- [ ] `examples/browser_session.py`
+- [ ] `pyproject.toml` updated (Playwright dependency, integration test marker)
+- [ ] README updated
+- [ ] Relevant ADRs updated
+- [ ] `pytest`, `ruff check`, `ruff format --check`, `mypy grounded` all green
+- [ ] Final report delivered
