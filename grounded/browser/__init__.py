@@ -13,7 +13,9 @@ from grounded.browser.errors import (
     SessionUnusableError,
 )
 from grounded.browser.manager import BrowserManager
+from grounded.browser.provider import SessionProvider
 from grounded.browser.session import BrowserSession
+from grounded.browser.targets import ResolvedTarget, TargetResolver
 
 __all__ = [
     "BrowserCleanupError",
@@ -24,9 +26,12 @@ __all__ = [
     "BrowserSessionConfig",
     "BrowserUnavailableError",
     "BrowserUnresponsiveError",
+    "ResolvedTarget",
     "SessionAllocationError",
     "SessionCapacityError",
     "SessionCloseError",
     "SessionNotFoundError",
+    "SessionProvider",
     "SessionUnusableError",
+    "TargetResolver",
 ]

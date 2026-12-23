@@ -5,12 +5,13 @@
 
 from __future__ import annotations
 
+import re
 from enum import StrEnum
 from typing import Self
 from urllib.parse import urlsplit
 from uuid import UUID
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, StrictInt, field_validator, model_validator
 
 from grounded.models.base import (
     MAX_IDENT,
@@ -33,6 +34,8 @@ class ActionType(StrEnum):
     DOWNLOAD = "download"
     NAVIGATE = "navigate"
     KEYBOARD_PRESS = "keyboard_press"
+    SCROLL = "scroll"
+    WAIT = "wait"
 
 
 class SideEffectType(StrEnum):
@@ -42,6 +45,41 @@ class SideEffectType(StrEnum):
     STATE_CHANGING = "state_changing"
     EXTERNAL = "external"
     UNKNOWN = "unknown"
+
+
+class ScrollDirection(StrEnum):
+    UP = "up"
+    DOWN = "down"
+    LEFT = "left"
+    RIGHT = "right"
+
+
+class ScrollParameters(GroundedModel):
+    """Scroll by a distance in CSS pixels: the target element if given, else the viewport."""
+
+    direction: ScrollDirection
+    amount_px: StrictInt = Field(gt=0, le=100_000)
+
+
+class WaitCondition(StrEnum):
+    """Observable conditions only. There is deliberately no plain sleep."""
+
+    ELEMENT_VISIBLE = "element_visible"
+    ELEMENT_HIDDEN = "element_hidden"
+    PAGE_LOADED = "page_loaded"
+
+
+class WaitParameters(GroundedModel):
+    condition: WaitCondition
+    timeout_ms: StrictInt = Field(default=30_000, gt=0, le=300_000)
+
+
+# W3C-style key names with optional modifiers, for example "Enter" or "Control+a".
+_KEY_RE = re.compile(
+    r"(?:(?:Control|Alt|Shift|Meta)\+){0,4}"
+    r"(?:Enter|Tab|Escape|Backspace|Delete|Insert|Space|Arrow(?:Up|Down|Left|Right)"
+    r"|Home|End|PageUp|PageDown|F(?:1[0-2]|[1-9])|[!-~])"
+)
 
 
 TARGET_REQUIRED = frozenset(
@@ -55,6 +93,10 @@ VALUE_REQUIRED = frozenset(
 # Schemes a NAVIGATE action may use. javascript:, data:, file: and similar are rejected.
 ALLOWED_NAVIGATE_SCHEMES = frozenset({"http", "https", "about"})
 _NON_BLANK_VALUE = frozenset({ActionType.NAVIGATE, ActionType.KEYBOARD_PRESS})
+_PARAMETER_TYPES: dict[ActionType, type[GroundedModel]] = {
+    ActionType.SCROLL: ScrollParameters,
+    ActionType.WAIT: WaitParameters,
+}
 
 
 def _check_navigate_url(url: str) -> None:
@@ -117,6 +159,7 @@ class AgentAction(GroundedModel):
     action_type: ActionType
     target: ElementTarget | None = None
     value: str | None = Field(default=None, max_length=MAX_TEXT, repr=False)
+    parameters: ScrollParameters | WaitParameters | None = None
     side_effect: SideEffectType = SideEffectType.UNKNOWN
     postconditions: Frozen[list[PostCondition]] = Field(min_length=1)
     rationale: str | None = Field(default=None, max_length=MAX_TEXT)
@@ -133,12 +176,38 @@ class AgentAction(GroundedModel):
             raise ValueError(f"{self.action_type.value} action requires a nonblank value")
         if self.action_type is ActionType.NAVIGATE and self.value is not None:
             _check_navigate_url(self.value)
+        self._check_parameters()
         ids = [condition.postcondition_id for condition in self.postconditions]
         if len(ids) != len(set(ids)):
             raise ValueError("postcondition ids must be unique within an action")
         if not any(condition.required for condition in self.postconditions):
             raise ValueError("action requires at least one required postcondition")
         return self
+
+    def _check_parameters(self) -> None:
+        """Reject missing, mismatched and stray inputs so none is silently ignored."""
+        kind = self.action_type.value
+        expected = _PARAMETER_TYPES.get(self.action_type)
+        if expected is None and self.parameters is not None:
+            raise ValueError(f"{kind} action does not take parameters")
+        if expected is not None and not isinstance(self.parameters, expected):
+            raise ValueError(f"{kind} action requires {expected.__name__}")
+        if self.action_type not in VALUE_REQUIRED and self.value is not None:
+            raise ValueError(f"{kind} action does not take a value")
+        if self.action_type is ActionType.NAVIGATE and self.target is not None:
+            raise ValueError("navigate action does not take an element target")
+        if isinstance(self.parameters, WaitParameters):
+            if self.parameters.condition is WaitCondition.PAGE_LOADED:
+                if self.target is not None:
+                    raise ValueError("page_loaded wait does not take an element target")
+            elif self.target is None:
+                raise ValueError("element wait requires an element target")
+        if (
+            self.action_type is ActionType.KEYBOARD_PRESS
+            and self.value is not None
+            and not _KEY_RE.fullmatch(self.value)
+        ):
+            raise ValueError("keyboard_press value must be a key name or chord")
 
 
 def verification_coverage_errors(action: AgentAction, result: VerificationResult) -> list[str]:

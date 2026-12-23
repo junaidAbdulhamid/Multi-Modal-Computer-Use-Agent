@@ -4,7 +4,11 @@ from grounded.models.action import (
     ActionType,
     AgentAction,
     ElementTarget,
+    ScrollDirection,
+    ScrollParameters,
     SideEffectType,
+    WaitCondition,
+    WaitParameters,
     verification_coverage_errors,
 )
 from grounded.models.base import GroundedModel, safe_validation_errors
@@ -21,6 +25,7 @@ from grounded.models.execution import (
 )
 from grounded.models.gate import is_verified, verification_errors
 from grounded.models.observation import ArtifactRef, BoundingBox, Observation, UIElement
+from grounded.models.session import ExecutionScope, SessionOwner, observation_lineage_errors
 from grounded.models.task import (
     EnvironmentType,
     ExecutionConstraints,
@@ -51,19 +56,26 @@ __all__ = [
     "EnvironmentType",
     "ExecutionConstraints",
     "ExecutionMode",
+    "ExecutionScope",
     "ExecutionState",
     "ExecutionStatus",
     "GroundedModel",
     "InvalidTransitionError",
     "Observation",
     "PostCondition",
+    "ScrollDirection",
+    "ScrollParameters",
+    "SessionOwner",
     "SideEffectType",
     "StateTransition",
     "TaskRequest",
     "UIElement",
     "VerificationResult",
     "VerificationStatus",
+    "WaitCondition",
+    "WaitParameters",
     "is_verified",
+    "observation_lineage_errors",
     "safe_validation_errors",
     "verification_coverage_errors",
     "verification_errors",

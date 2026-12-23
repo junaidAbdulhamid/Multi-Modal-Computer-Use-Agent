@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Grounded actions fixture</title>
+<h1>Actions</h1>
+
+<button id="submit" type="button" onclick="document.getElementById('status').textContent = 'submitted'">Submit</button>
+<p id="status" role="status">idle</p>
+
+<label for="name">Name</label>
+<input id="name" type="text" value="old">
+
+<label for="color">Color</label>
+<select id="color">
+  <option value="red">Red</option>
+  <option value="blue">Blue</option>
+</select>
+
+<label for="keys">Keys</label>
+<input id="keys" onkeydown="lastkey.textContent = event.key">
+<p id="lastkey">none</p>
+
+<button class="duplicate" type="button">Duplicate</button>
+<button class="duplicate" type="button">Duplicate</button>
+
+<button id="hidden" type="button" hidden>Hidden</button>
+<button id="disabled" type="button" disabled>Disabled</button>
+
+<button id="reveal" type="button"
+  onclick="setTimeout(() => { later.hidden = false; spinner.hidden = true }, 100)">Reveal</button>
+<p id="later" hidden>Revealed</p>
+<p id="spinner">Loading</p>
+
+<a id="download" href="/report.txt" download="report.txt">Download report</a>
+<a id="next" href="/next.html">Next page</a>
+
+<div id="scrollbox" style="height: 100px; overflow: auto">
+  <div style="height: 1000px">Scrollable box</div>
+</div>
+<div style="height: 3000px">Tall page</div>
+</html>

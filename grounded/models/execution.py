@@ -31,6 +31,7 @@ from uuid import UUID
 
 from pydantic import Field, StrictInt, model_validator
 
+from grounded.errors import ErrorCategory
 from grounded.models.base import (
     Frozen,
     FrozenList,
@@ -61,6 +62,8 @@ class ActionResult(GroundedModel):
     started_at: UTCDatetime
     finished_at: UTCDatetime
     error: NonBlankStr | None = None
+    # Set only for refusals made before anything was dispatched.
+    error_category: ErrorCategory | None = None
     evidence: Frozen[list[ArtifactRef]] = Field(default_factory=FrozenList)
 
     @model_validator(mode="after")
@@ -69,6 +72,8 @@ class ActionResult(GroundedModel):
             raise ValueError("finished_at must not precede started_at")
         if self.status is not ActionExecutionStatus.SUCCEEDED and self.error is None:
             raise ValueError("a non-succeeded result requires an error message")
+        if self.error_category is not None and self.status is not ActionExecutionStatus.FAILED:
+            raise ValueError("error_category is only valid on a failed result")
         return self
 
 
