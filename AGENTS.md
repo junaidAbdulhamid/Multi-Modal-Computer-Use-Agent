@@ -29,6 +29,26 @@ Grounded is multimodal computer-use infrastructure that converts verified explor
 - Never sacrifice correctness or safety for inference cost, speed or autonomy.
 - Will be working with two different agentic coding assistants, never mix intefere with each other, always seperate working directories
 
+## Parallel Agent Development
+
+- Work only within the assigned Git worktree, branch, module and file ownership boundaries.
+
+- Treat approved shared contracts as immutable during parallel implementation.
+
+- Request approval for contract changes; never create duplicate interfaces or bypass frozen contracts.
+
+- Use dependency injection and test fakes to develop against unfinished dependencies.
+
+- Never use test fakes as production authorization or verification fallbacks.
+
+- Do not modify shared dependencies, configuration or documentation without coordination.
+
+- Run independent tests before integration; report actual results and contract deviations.
+
+- Do not merge, rebase, switch branches, commit or push without authorization.
+
+- Integration must verify real component compatibility and cross-module invariants.
+
 ## Perception & Grounding
 - Combine DOM, accessibility trees and visual observations.
 - Prefer semantic roles, accessible names and stable attributes over brittle selectors.
