@@ -2,11 +2,20 @@
 
 import asyncio
 import logging
+from contextlib import suppress
 from types import TracebackType
 from typing import Self
 from uuid import UUID
 
-from playwright.async_api import Browser, BrowserContext, Error, Playwright, async_playwright
+from playwright.async_api import (
+    Browser,
+    BrowserContext,
+    Error,
+    Page,
+    Playwright,
+    StorageState,
+    async_playwright,
+)
 
 from grounded.browser._lifecycle import settle
 from grounded.browser.config import BrowserConfig, BrowserSessionConfig
@@ -16,12 +25,30 @@ from grounded.browser.errors import (
     BrowserUnresponsiveError,
     SessionAllocationError,
     SessionCapacityError,
+    SessionCloseError,
     SessionNotFoundError,
     SessionUnusableError,
 )
 from grounded.browser.session import BrowserSession
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def _limit_pages(context: BrowserContext, limit: int) -> None:
+    """Close pages opened beyond ``limit``, so a site cannot open tabs without bound."""
+    closing: set[asyncio.Task[None]] = set()  # The event loop keeps only weak references.
+
+    async def close(page: Page) -> None:
+        with suppress(Error):  # The page or its context is already gone.
+            await page.close()
+
+    def on_page(page: Page) -> None:
+        if len(context.pages) > limit:
+            task = asyncio.create_task(close(page))
+            closing.add(task)
+            task.add_done_callback(closing.discard)
+
+    context.on("page", on_page)
 
 
 class BrowserManager:
@@ -35,6 +62,7 @@ class BrowserManager:
         self._sessions: dict[UUID, BrowserSession] = {}
         # Contexts that failed to close. They hold capacity until confirmed closed.
         self._orphans: set[BrowserContext] = set()
+        self._late_drivers: set[asyncio.Task[None]] = set()
         self._unresponsive = False
         self._stopping = False
 
@@ -59,9 +87,8 @@ class BrowserManager:
             await settle(self._start(), rollback=self._cancel_start)
 
     async def _start(self) -> None:
-        driver = async_playwright()
         try:
-            self._runtime = await driver.start()
+            self._runtime = await self._start_driver()
             self._browser = await self._runtime.chromium.launch(
                 channel="chromium",
                 headless=self._config.headless,
@@ -81,6 +108,24 @@ class BrowserManager:
                 raise BrowserUnavailableError("Could not start Chromium") from exc
             raise
 
+    async def _start_driver(self) -> Playwright:
+        starting = asyncio.create_task(async_playwright().start())
+        done, _ = await asyncio.wait({starting}, timeout=self._config.launch_timeout_ms / 1000)
+        if not done:
+            # Playwright exposes no handle to a starting driver, and cancelling would orphan
+            # its process. Stop it if it ever finishes starting.
+            late = asyncio.create_task(self._stop_late_driver(starting))
+            self._late_drivers.add(late)
+            late.add_done_callback(self._late_drivers.discard)
+            raise BrowserUnavailableError("Timed out starting the Playwright driver")
+        return starting.result()
+
+    async def _stop_late_driver(self, starting: asyncio.Task[Playwright]) -> None:
+        try:
+            await (await starting).stop()
+        except Exception:
+            _LOGGER.warning("A Playwright driver that started late failed", exc_info=True)
+
     async def _cancel_start(self, result: None) -> None:
         await self._shutdown()
 
@@ -93,8 +138,17 @@ class BrowserManager:
             raise BrowserUnavailableError("Chromium is unavailable")
         return self._browser
 
-    async def create_session(self, config: BrowserSessionConfig | None = None) -> BrowserSession:
-        """Allocate a context and initial page, rolling back cancelled allocations."""
+    async def create_session(
+        self,
+        config: BrowserSessionConfig | None = None,
+        *,
+        storage_state: StorageState | None = None,
+    ) -> BrowserSession:
+        """Allocate a context and initial page, rolling back cancelled allocations.
+
+        This performs no authorization. ``ScopedSessionProvider`` checks who may use
+        a session or a storage state.
+        """
         settings = config if config is not None else BrowserSessionConfig()
         async with self._lock:
             browser = self._require_browser()
@@ -109,9 +163,16 @@ class BrowserManager:
                         "Contexts that failed to close hold session capacity; shut down the manager"
                     )
                 raise SessionCapacityError("Browser session capacity reached")
-            return await settle(self._allocate(browser, settings), rollback=self._discard)
+            return await settle(
+                self._allocate(browser, settings, storage_state), rollback=self._discard
+            )
 
-    async def _allocate(self, browser: Browser, settings: BrowserSessionConfig) -> BrowserSession:
+    async def _allocate(
+        self,
+        browser: Browser,
+        settings: BrowserSessionConfig,
+        storage_state: StorageState | None,
+    ) -> BrowserSession:
         context: BrowserContext | None = None
         try:
             async with asyncio.timeout(self._config.lifecycle_timeout_ms / 1000):
@@ -119,8 +180,12 @@ class BrowserManager:
                     viewport={"width": settings.viewport_width, "height": settings.viewport_height},
                     locale=settings.locale,
                     timezone_id=settings.timezone_id,
+                    # An empty list denies every permission; omitting it leaves prompts.
+                    permissions=[],
+                    storage_state=storage_state,
                 )
                 context.set_default_timeout(settings.operation_timeout_ms)
+                _limit_pages(context, settings.max_pages)
                 page = await context.new_page()
             if not browser.is_connected():
                 raise BrowserUnavailableError("Chromium disconnected during allocation")
@@ -217,10 +282,14 @@ class BrowserManager:
             # Closing the browser releases contexts that cannot be closed one by one.
             if self._unresponsive:
                 break
+            retried = session._close_attempted
             try:
                 await self._close(session)
             except Exception as exc:
-                errors.append(exc)
+                # The first failure was already raised, and a repeated close can never be
+                # confirmed. Closing the browser below releases the context.
+                if not (retried and isinstance(exc, SessionCloseError)):
+                    errors.append(exc)
         if self._browser is not None:
             try:
                 async with asyncio.timeout(limit):

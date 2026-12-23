@@ -2,10 +2,15 @@
 
 It binds a verification result to the action, the execution attempt and a fresh
 observation from the same session as the one the action was planned on. Every
-required assertion must cite that fresh observation. A failed or timed-out
-``ActionResult`` can still verify, because the outcome is judged from evidence and
-not from what the executor reported. It does not evaluate assertions or inspect artifact contents, and it
-assumes the executor, observer and verifier clocks agree.
+required assertion must cite that fresh observation. Timestamps must follow the order
+before, action, after, assertion, verification.
+
+A failed or timed-out ``ActionResult`` can still verify, because the outcome is judged
+from evidence and not from what the executor reported. A refused one cannot: its
+``error_category`` guarantees nothing was dispatched, so the action caused no outcome.
+
+It does not evaluate assertions or inspect artifact contents, and it assumes the
+executor, observer and verifier clocks agree.
 """
 
 from __future__ import annotations
@@ -31,12 +36,16 @@ def verification_errors(
         errors.append("action result belongs to a different action")
     if action_result.execution_id is None or result.execution_id != action_result.execution_id:
         errors.append("verification is not bound to this execution")
+    if action_result.error_category is not None:
+        errors.append("action was refused before dispatch")
     if result.attempt != action_result.attempt:
         errors.append("verification is for a different attempt")
     if before.observation_id != action.observation_id:
         errors.append("before observation is not the one the action was planned on")
     if after.session_id != before.session_id:
         errors.append("after observation belongs to a different session")
+    if before.captured_at > action_result.started_at:
+        errors.append("before observation was captured after the action started")
     finished = action_result.finished_at
     if after.observation_id == action.observation_id or after.captured_at < finished:
         errors.append("after observation was not captured after the action")
@@ -49,6 +58,10 @@ def verification_errors(
             errors.append("required assertion does not cite the after observation")
         if assertion.evaluated_at < finished:
             errors.append("required assertion was evaluated before the action finished")
+        if assertion.evaluated_at < after.captured_at:
+            errors.append("required assertion was evaluated before the after observation")
+        if result.verified_at < assertion.evaluated_at:
+            errors.append("verification predates a required assertion")
     return errors
 
 

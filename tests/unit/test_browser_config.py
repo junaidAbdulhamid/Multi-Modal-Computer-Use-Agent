@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from grounded.browser import BrowserConfig, BrowserSessionConfig
+from grounded.browser import BrowserConfig, BrowserSessionConfig, SessionIsolationConfig
 
 
 @pytest.mark.parametrize(
@@ -36,6 +36,7 @@ def test_invalid_browser_config(options: dict[str, object]) -> None:
         {"timezone_id": "posixrules"},
         {"timezone_id": "localtime"},
         {"operation_timeout_ms": 0},
+        {"max_pages": 0},
         {"operation_timeout_ms": float("inf")},
     ],
 )
@@ -49,3 +50,11 @@ def test_session_config_round_trip_and_copy_validation() -> None:
     assert BrowserSessionConfig.model_validate_json(config.model_dump_json()) == config
     with pytest.raises(ValidationError):
         config.model_copy(update={"operation_timeout_ms": -1})
+
+
+@pytest.mark.parametrize(
+    "options", [{"session_lifetime_ms": 0}, {"export_timeout_ms": 0}, {"session_lifetime_ms": None}]
+)
+def test_invalid_isolation_config(options: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        SessionIsolationConfig.model_validate(options)

@@ -25,8 +25,10 @@ def test_valid_task_request_defaults() -> None:
 def test_task_ids_are_unique_and_defaults_not_shared() -> None:
     a, b = TaskRequest(goal="a"), TaskRequest(goal="b")
     assert a.task_id != b.task_id
-    a.parameters["k"] = "v"
-    assert b.parameters == {}
+    with pytest.raises(TypeError, match="read-only"):
+        a.parameters["k"] = "v"
+    assert a.parameters == b.parameters == {}
+    assert a.parameters is not b.parameters
     assert a.constraints is not b.constraints
 
 

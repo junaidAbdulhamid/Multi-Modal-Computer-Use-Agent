@@ -81,7 +81,11 @@ async def test_lifecycle_and_session_settings(driver: Driver) -> None:
         assert session.page is driver.context.new_page.return_value
         assert await manager.get_session(session.session_id) is session
         driver.browser.new_context.assert_awaited_once_with(
-            viewport={"width": 800, "height": 600}, locale="fr-FR", timezone_id="Europe/Paris"
+            viewport={"width": 800, "height": 600},
+            locale="fr-FR",
+            timezone_id="Europe/Paris",
+            permissions=[],
+            storage_state=None,
         )
         driver.context.set_default_timeout.assert_called_once_with(500)
         await manager.close_session(session.session_id)
@@ -131,6 +135,30 @@ async def test_driver_start_failure_is_typed(driver: Driver) -> None:
     with pytest.raises(BrowserUnavailableError, match="Could not start"):
         await BrowserManager().start()
     driver.runtime.chromium.launch.assert_not_awaited()
+
+
+async def test_hung_driver_start_is_bounded_and_stopped_if_it_finishes_late(
+    driver: Driver,
+) -> None:
+    release = asyncio.Event()
+
+    async def slow_start() -> object:
+        await release.wait()
+        return driver.runtime
+
+    driver.controller.start.side_effect = slow_start
+    manager = BrowserManager(BrowserConfig(launch_timeout_ms=20))
+    with pytest.raises(BrowserUnavailableError, match="Timed out starting"):
+        await asyncio.wait_for(manager.start(), timeout=2)
+    driver.runtime.chromium.launch.assert_not_awaited()
+    driver.runtime.stop.assert_not_awaited()
+    release.set()
+    async with asyncio.timeout(2):
+        while not driver.runtime.stop.await_count:
+            await asyncio.sleep(0)
+    driver.controller.start.side_effect = None
+    async with manager:
+        await manager.create_session()
 
 
 async def test_page_failure_releases_context_and_capacity(driver: Driver) -> None:

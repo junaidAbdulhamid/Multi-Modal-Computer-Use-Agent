@@ -38,6 +38,18 @@ class SessionCloseError(BrowserManagerError):
     """A session context could not be confirmed closed."""
 
 
+class SessionAlreadyAllocatedError(BrowserManagerError):
+    """The owner already holds a session, possibly an unusable one, or is allocating it."""
+
+
+class StorageStateError(BrowserManagerError):
+    """Browser storage state could not be exported."""
+
+
+class UnauthorizedStorageStateError(StorageStateError):
+    """The storage state was exported by a different tenant."""
+
+
 class BrowserCleanupError(BrowserManagerError, ExceptionGroup[Exception]):
     """One or more cleanup steps failed; the failures are in ``exceptions``."""
 

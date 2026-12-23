@@ -12,6 +12,7 @@ from uuid import uuid4
 import pytest
 from pydantic import ValidationError
 
+from grounded.errors import ErrorCategory
 from grounded.models import (
     MAX_HISTORY,
     ActionExecutionStatus,
@@ -70,6 +71,14 @@ class Attempt:
         self.condition = _pc()
         self.action = _action(self.condition)
         now = datetime.now(UTC)
+        session = uuid4()
+        self.before = Observation(
+            observation_id=self.action.observation_id,
+            session_id=session,
+            source="fake",
+            captured_at=now - timedelta(seconds=1),
+            elements=[UIElement(element_id="e")],
+        )
         self.action_result = ActionResult(
             action_id=self.action.action_id,
             execution_id=uuid4(),
@@ -79,7 +88,7 @@ class Attempt:
             finished_at=now,
         )
         self.after = Observation(
-            session_id=uuid4(),
+            session_id=session,
             source="fake",
             captured_at=now + timedelta(seconds=1),
             elements=[UIElement(element_id="e")],
@@ -159,7 +168,7 @@ def test_result_must_match_the_attempt(update: dict[str, Any], message: str) -> 
 @pytest.mark.parametrize(
     ("update", "message"),
     [
-        ({"observation_id": uuid4()}, "different observation"),
+        ({"observation_id": uuid4()}, "does not cite the after observation"),
         ({"evaluated_at": datetime(2000, 1, 1, tzinfo=UTC)}, "evaluated before"),
     ],
 )
@@ -176,6 +185,45 @@ def test_before_observation_cannot_verify() -> None:
     old = a.after.model_copy(update={"captured_at": datetime(2000, 1, 1, tzinfo=UTC)})
     for after in (reused, old):
         assert any("not captured after" in e for e in a.errors(after=after))
+
+
+def test_refused_action_is_never_verified() -> None:
+    a = Attempt()
+    failed = {"status": ActionExecutionStatus.FAILED, "error": "x"}
+    assert a.errors(action_result=a.action_result.model_copy(update=failed)) == []
+    refused = a.action_result.model_copy(
+        update={**failed, "error_category": ErrorCategory.SESSION_UNAVAILABLE}
+    )
+    assert a.errors(action_result=refused) == ["action was refused before dispatch"]
+
+
+def test_before_observation_must_be_the_planned_one_and_precede_the_action() -> None:
+    a = Attempt()
+    other = a.before.model_copy(update={"observation_id": uuid4()})
+    assert any("planned on" in e for e in a.errors(before=other))
+    late = a.before.model_copy(update={"captured_at": a.after.captured_at})
+    assert a.errors(before=late) == ["before observation was captured after the action started"]
+
+
+def test_evidence_must_be_in_time_order() -> None:
+    a = Attempt()
+    early = a.assertion.model_copy(update={"evaluated_at": a.action_result.finished_at})
+    assert a.errors(result=a.result.model_copy(update={"assertion_results": [early]})) == [
+        "required assertion was evaluated before the after observation"
+    ]
+    hasty = a.result.model_copy(update={"verified_at": a.after.captured_at})
+    assert a.errors(result=hasty) == ["verification predates a required assertion"]
+
+
+def test_optional_assertion_need_not_cite_the_after_observation() -> None:
+    a = Attempt()
+    optional = _pc(required=False)
+    action = a.action.model_copy(update={"postconditions": [a.condition, optional]})
+    extra = AssertionResult(
+        postcondition_id=optional.postcondition_id, status=INCONCLUSIVE, required=False
+    )
+    result = a.result.model_copy(update={"assertion_results": [a.assertion, extra]})
+    assert a.errors(action=action, result=result) == []
 
 
 def test_action_result_for_other_action_rejected() -> None:
@@ -355,6 +403,15 @@ def test_secrets_stay_out_of_repr_and_error_text() -> None:
         TaskRequest(goal="x", parameters={"password": SECRET, "pad": "a" * 70_000})
     assert SECRET not in str(caught.value)
     assert SECRET not in str(safe_validation_errors(caught.value))
+
+
+def test_malformed_url_errors_do_not_quote_credentials() -> None:
+    url = f"https://user:{SECRET}@evil\u2100.test/"
+    for build in (lambda: _action(url=url), lambda: ArtifactRef(uri=url)):
+        with pytest.raises(ValidationError, match="malformed") as caught:
+            build()
+        assert SECRET not in str(caught.value)
+        assert SECRET not in str(safe_validation_errors(caught.value))
 
 
 # --- navigate urls ---------------------------------------------------------------------
