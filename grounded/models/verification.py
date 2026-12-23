@@ -49,9 +49,14 @@ class AssertionType(StrEnum):
 
 
 def _is_empty(value: object) -> bool:
+    """True for blank values, including containers that hold only blank values."""
     if isinstance(value, str):
         return not value.strip()
-    return value is None or value == {} or value == []
+    if isinstance(value, dict):
+        return all(_is_empty(item) for item in value.values())
+    if isinstance(value, list):
+        return all(_is_empty(item) for item in value)
+    return value is None
 
 
 class PostCondition(GroundedModel):

@@ -64,7 +64,7 @@ def test_transition_returns_new_state_and_leaves_original_unchanged() -> None:
 def test_direct_status_mutation_is_blocked() -> None:
     state = ExecutionState(task_id=uuid4())
     with pytest.raises(ValidationError):
-        state.status = S.COMPLETED
+        state.status = S.COMPLETED  # type: ignore[misc]
 
 
 @pytest.mark.parametrize(("source", "target"), list(product(S, S)))

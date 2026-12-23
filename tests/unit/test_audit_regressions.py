@@ -188,7 +188,7 @@ def test_bounding_box_rejects_non_finite(value: float) -> None:
 def test_parameters_reject_non_finite_anywhere(bad: float) -> None:
     for params in ({"a": bad}, {"a": [1, {"b": bad}]}):
         with pytest.raises(ValidationError, match="non-finite"):
-            TaskRequest(goal="x", parameters=params)
+            TaskRequest.model_validate({"goal": "x", "parameters": params})
 
 
 def test_finite_parameters_round_trip_losslessly() -> None:

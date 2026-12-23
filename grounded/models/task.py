@@ -18,6 +18,7 @@ from grounded.models.base import (
     MAX_TEXT,
     FiniteFloat,
     Frozen,
+    FrozenDict,
     FrozenList,
     GroundedModel,
     NonBlankStr,
@@ -81,7 +82,7 @@ class TaskRequest(GroundedModel):
     environment_type: EnvironmentType = EnvironmentType.BROWSER
     mode: ExecutionMode = ExecutionMode.EXPLORATORY
     constraints: ExecutionConstraints = Field(default_factory=ExecutionConstraints)
-    parameters: dict[str, JsonValue] = Field(default_factory=dict, repr=False)
+    parameters: Frozen[dict[str, JsonValue]] = Field(default_factory=FrozenDict, repr=False)
     created_at: UTCDatetime = Field(default_factory=utc_now)
 
     @field_validator("parameters")
