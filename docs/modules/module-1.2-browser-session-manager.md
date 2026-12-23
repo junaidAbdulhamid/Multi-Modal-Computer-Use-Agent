@@ -1,10 +1,15 @@
 # Module 1.2: Browser Session Manager
 
+<<<<<<< HEAD
 **Status:** Planned (not implemented)
 **Build sequencing:** Can be developed in parallel with [Module 1.1](module-1.1-core-contracts.md). Final integration and acceptance depend on reconciling against Module 1.1's completed contracts, interfaces, tests and ADRs.
+=======
+**Status:** Implemented and verified
+**Depends on:** [Module 1.1](module-1.1-core-contracts.md) (core contracts, interfaces, tests and ADRs)
+>>>>>>> module1.2
 **Next module:** Module 1.3 must not start without explicit authorization.
 
-This document is the build brief for Module 1.2. It follows [AGENTS.md](../../AGENTS.md). Every capability described here is **planned** until the implementation lands and the acceptance checks pass.
+This document records the scope and acceptance criteria for Module 1.2. It follows [AGENTS.md](../../AGENTS.md).
 
 ## 1. Before you start
 
@@ -102,16 +107,16 @@ Behavior:
 
 Cover:
 
-- [ ] Browser startup and shutdown
-- [ ] Repeated lifecycle operations (double start, double shutdown, close after shutdown)
-- [ ] Session creation, retrieval and closure
-- [ ] Capacity limits
-- [ ] Concurrent allocation
-- [ ] Unique session IDs
-- [ ] Partial initialization failures
-- [ ] Browser disconnection
-- [ ] Cancellation
-- [ ] Cleanup after exceptions
+- [x] Browser startup and shutdown
+- [x] Repeated lifecycle operations (double start, double shutdown, close after shutdown)
+- [x] Session creation, retrieval and closure
+- [x] Capacity limits
+- [x] Concurrent allocation
+- [x] Unique session IDs
+- [x] Partial initialization failures
+- [x] Browser disconnection
+- [x] Cancellation
+- [x] Cleanup after exceptions
 
 Test strategy:
 
@@ -139,7 +144,7 @@ ruff format --check .
 mypy grounded
 ```
 
-Install Chromium if necessary (for example, `playwright install chromium`).
+Install Chromium with `playwright install --no-shell chromium`.
 
 ## 9. Final report
 
@@ -155,6 +160,7 @@ Do not fabricate results. Do not commit changes. Do not proceed to Module 1.3 wi
 
 ## 10. Implementation checklist
 
+<<<<<<< HEAD
 - [ ] Read `AGENTS.md` and the Module 1.1 code, tests and ADRs
 - [ ] Develop in parallel with Module 1.1 where possible; reconcile against its completed contracts, interfaces, tests and ADRs before final integration
 - [ ] `grounded/browser/config.py`
@@ -170,3 +176,18 @@ Do not fabricate results. Do not commit changes. Do not proceed to Module 1.3 wi
 - [ ] Relevant ADRs updated
 - [ ] `pytest`, `ruff check`, `ruff format --check`, `mypy grounded` all green
 - [ ] Final report delivered
+=======
+- [x] Read `AGENTS.md` and the Module 1.1 code, tests and ADRs
+- [x] `grounded/browser/config.py`
+- [x] `grounded/browser/errors.py`
+- [x] `grounded/browser/session.py`
+- [x] `grounded/browser/manager.py`
+- [x] `grounded/browser/__init__.py`
+- [x] Unit tests (config and manager)
+- [x] Integration tests with local HTML fixtures
+- [x] `examples/browser_session.py`
+- [x] `pyproject.toml` updated (Playwright dependency, integration test marker)
+- [x] README updated
+- [x] Relevant ADRs updated
+- [x] `pytest`, `ruff check`, `ruff format --check`, `mypy grounded` all green
+>>>>>>> module1.2

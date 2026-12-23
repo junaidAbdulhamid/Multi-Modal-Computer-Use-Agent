@@ -2,18 +2,19 @@
 
 Grounded is multimodal computer-use infrastructure. It is designed to combine DOM, accessibility-tree and visual observations with **independent post-condition verification**. Its long-term goal is to convert verified exploratory agent runs into reusable, parameterized skill graphs that replay with minimal model inference and can be repaired when interfaces change.
 
-> **Status: early foundation.** Only Module 1.1 exists. There is no browser automation, LLM integration, runtime verification, authorization or computer-use functionality yet.
+> **Status: early foundation.** Modules 1.1 and 1.2 provide core contracts and local Chromium session management.
 
-## Current scope: Module 1.1
+## Current scope
 
 Implemented:
 
 - Validated Pydantic v2 contracts (`grounded/models/`): tasks, observations, actions, postconditions, verification results, action results and execution state.
 - A validated execution state machine with enforced legal transitions and protected terminal states.
 - `typing.Protocol` interfaces (`grounded/interfaces/`): `Environment`, `ActionExecutor`, `Verifier`.
-- Unit tests for all of the above.
+- Playwright-based Chromium startup, bounded session allocation, and cleanup (`grounded/browser/`).
+- Unit tests and headless Chromium integration tests with local HTML.
 
-Not implemented (planned in later modules): browser automation, perception, grounding, LLM providers, the assertion engine, authorization policies, Temporal, persistence, skill compilation and replay, frontend.
+Planned capabilities include the browser `Environment` adapter, perception, grounding, LLM providers, the assertion engine, authorization policies, Temporal, persistence, skill compilation and replay, and the frontend.
 
 `side_effect` classifications and `ExecutionConstraints` are **declarations only**. Nothing enforces them yet. Task-completion evidence will be enforced by future orchestration and verification layers; the state machine alone does not prove a task succeeded.
 
@@ -25,7 +26,18 @@ Requires Python 3.12+.
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -e ".[dev]"
+playwright install --no-shell chromium
 ```
+
+Run the local fixture example with `python examples/browser_session.py /tmp/grounded.png`. Chromium requires a host that supports its sandbox.
+
+## Browser sessions
+
+`BrowserManager` is an async context manager for one Playwright runtime and one local Chromium process. Each `BrowserSession` owns a browser context and its pages. Use `close_session(id)` to release a managed session early or `session.close()` to close it directly. Closing the same session object repeatedly is safe. Manager lookups and closes for inactive IDs raise `SessionNotFoundError`.
+
+The registry is process-local and non-durable. Browser contexts separate browsing state within one process. Hardened tenant isolation requires additional controls. A disconnected browser requires shutdown before restart.
+
+Cancellation while waiting for the manager lock leaves resources untouched. Once a lifecycle operation begins, the manager waits for Playwright to settle and rolls back cancelled acquisitions before returning cancellation. A close failure retains the session's capacity slot until cleanup succeeds. Shutdown attempts each cleanup step and reports failures as an exception group. Lifecycle operations are serialized within one event loop. Launch and page operation timeouts are configurable. Context allocation and teardown await Playwright acknowledgment.
 
 ## Testing and checks
 
@@ -35,6 +47,8 @@ ruff check .
 ruff format --check .
 mypy grounded
 ```
+
+Use `pytest -m 'not integration'` for unit tests without Chromium.
 
 ## Architectural principles
 

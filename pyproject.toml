@@ -9,7 +9,9 @@ description = "Multimodal computer-use infrastructure with independent outcome v
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "playwright>=1.49,<2",
     "pydantic>=2.7,<3",
+    "tzdata>=2024.1; platform_system == 'Windows'",
 ]
 
 [project.optional-dependencies]
@@ -28,6 +30,7 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 addopts = "--strict-markers"
+markers = ["integration: requires installed headless Chromium"]
 
 [tool.ruff]
 line-length = 100

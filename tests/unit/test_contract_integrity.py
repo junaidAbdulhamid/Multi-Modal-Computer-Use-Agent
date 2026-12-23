@@ -103,6 +103,7 @@ class Attempt:
         parts: dict[str, Any] = {
             "action": self.action,
             "action_result": self.action_result,
+            "before": self.before,
             "after": self.after,
             "result": self.result,
             **changes,
@@ -136,7 +137,7 @@ def test_non_passed_assertion_needs_no_evidence(status: VerificationStatus) -> N
 def test_valid_attempt_is_verified() -> None:
     a = Attempt()
     assert a.errors() == []
-    assert is_verified(a.action, a.action_result, a.after, a.result)
+    assert is_verified(a.action, a.action_result, a.before, a.after, a.result)
 
 
 @pytest.mark.parametrize(
@@ -188,7 +189,7 @@ def test_failed_result_is_not_verified_even_though_it_covers() -> None:
     failed = a.assertion.model_copy(update={"status": FAILED})
     result = a.result.model_copy(update={"status": FAILED, "assertion_results": [failed]})
     assert verification_coverage_errors(a.action, result) == []
-    assert not is_verified(a.action, a.action_result, a.after, result)
+    assert not is_verified(a.action, a.action_result, a.before, a.after, result)
 
 
 # --- optional postconditions -----------------------------------------------------------

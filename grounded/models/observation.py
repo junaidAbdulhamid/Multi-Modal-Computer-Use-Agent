@@ -39,6 +39,11 @@ def _validate_artifact_uri(value: str) -> str:
     if parts.scheme.lower() not in ALLOWED_ARTIFACT_SCHEMES:
         allowed = ", ".join(sorted(ALLOWED_ARTIFACT_SCHEMES))
         raise ValueError(f"artifact uri scheme must be one of: {allowed}")
+    if parts.scheme.lower() == "artifact":
+        if not (parts.netloc or parts.path.strip("/")):
+            raise ValueError("artifact uri must identify an artifact")
+    elif not parts.hostname:
+        raise ValueError("artifact uri requires a host")
     segments = unquote(parts.path).replace("\\", "/").split("/")
     if ".." in segments:
         raise ValueError("artifact uri must not contain '..' path segments")
