@@ -1,14 +1,14 @@
 # Module 1.2: Browser Session Manager
 
 **Status:** Planned (not implemented)
-**Depends on:** [Module 1.1](module-1.1-core-contracts.md) (core contracts, interfaces, tests and ADRs)
+**Build sequencing:** Can be developed in parallel with [Module 1.1](module-1.1-core-contracts.md). Final integration and acceptance depend on reconciling against Module 1.1's completed contracts, interfaces, tests and ADRs.
 **Next module:** Module 1.3 must not start without explicit authorization.
 
 This document is the build brief for Module 1.2. It follows [AGENTS.md](../../AGENTS.md). Every capability described here is **planned** until the implementation lands and the acceptance checks pass.
 
 ## 1. Before you start
 
-Read `AGENTS.md`, the Module 1.1 contracts, interfaces, tests and ADRs before implementing. Preserve the established architectural boundaries.
+Read `AGENTS.md` and the current Module 1.1 work before implementing. Module 1.2 development may proceed alongside Module 1.1, using its current contracts and interfaces as the working baseline. Once Module 1.1 is complete, reconcile any changes to those contracts, interfaces, tests or ADRs before final integration and acceptance. Preserve the established architectural boundaries.
 
 ## 2. Objective
 
@@ -156,6 +156,7 @@ Do not fabricate results. Do not commit changes. Do not proceed to Module 1.3 wi
 ## 10. Implementation checklist
 
 - [ ] Read `AGENTS.md` and the Module 1.1 code, tests and ADRs
+- [ ] Develop in parallel with Module 1.1 where possible; reconcile against its completed contracts, interfaces, tests and ADRs before final integration
 - [ ] `grounded/browser/config.py`
 - [ ] `grounded/browser/errors.py`
 - [ ] `grounded/browser/session.py`
