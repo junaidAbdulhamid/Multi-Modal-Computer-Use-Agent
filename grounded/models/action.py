@@ -104,7 +104,11 @@ def _check_navigate_url(url: str) -> None:
 
     This is not domain authorization; ``allowed_domains`` is not checked here.
     """
-    parts = urlsplit(url)
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        # The original message can quote credentials from the url.
+        raise ValueError("navigate url is malformed") from None
     scheme = parts.scheme.lower()
     if scheme not in ALLOWED_NAVIGATE_SCHEMES:
         allowed = ", ".join(sorted(ALLOWED_NAVIGATE_SCHEMES))

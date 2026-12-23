@@ -35,7 +35,11 @@ def _validate_artifact_uri(value: str) -> str:
     """Require an allowed scheme and no path traversal. Local file paths are not allowed."""
     if "\\" in value or any(ord(c) < 32 or ord(c) == 127 for c in value):
         raise ValueError("artifact uri contains forbidden characters")
-    parts = urlsplit(value)
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        # The original message can quote credentials from the uri.
+        raise ValueError("artifact uri is malformed") from None
     if parts.scheme.lower() not in ALLOWED_ARTIFACT_SCHEMES:
         allowed = ", ".join(sorted(ALLOWED_ARTIFACT_SCHEMES))
         raise ValueError(f"artifact uri scheme must be one of: {allowed}")

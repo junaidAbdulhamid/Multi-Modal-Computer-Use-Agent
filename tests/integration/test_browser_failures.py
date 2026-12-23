@@ -5,7 +5,7 @@ import os
 import signal
 import subprocess
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from zoneinfo import available_timezones
 
 import pytest
@@ -32,15 +32,14 @@ def _chromium_pids() -> list[int]:
     mine = {os.getpid()}
     while found := {int(r[0]) for r in rows if int(r[1]) in mine} - mine:
         mine |= found
+    mine.remove(os.getpid())  # Its own arguments may mention Chromium.
     return [int(r[0]) for r in rows if int(r[0]) in mine and "chrom" in r[2].lower()]
 
 
 def _signal(pids: list[int], value: signal.Signals) -> None:
     for pid in pids:
-        try:
+        with suppress(ProcessLookupError):
             os.kill(pid, value)
-        except ProcessLookupError:
-            pass
 
 
 @contextmanager
