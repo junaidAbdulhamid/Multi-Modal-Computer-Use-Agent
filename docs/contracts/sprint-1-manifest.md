@@ -1,10 +1,10 @@
 # Sprint 1 Contract Manifest
 
-**Status:** Proposed. Frozen once approved.
+**Status:** Approved and frozen. Amended 2026-12-25; see [section 10](#10-approved-amendments).
 **Covers:** Module 1.3 (Isolated Browser Contexts, Claude Code) and Module 1.4 (Browser Action Primitives, Codex).
 **Rationale:** [ADR 0006](../adr/0006-scoped-sessions-and-action-refusals.md)
 
-Neither module is implemented yet. This document defines only what they share.
+Both modules are implemented. This document defines only what they share.
 
 ## 1. File ownership
 
@@ -36,7 +36,8 @@ shasum -a 256 -c docs/contracts/sprint-1.sha256
 
 ### Module 1.4 (Codex)
 
-- `grounded/actions/` (new package)
+- `grounded/execution/`: the implementation
+- `grounded/actions/`: the public import path, which only re-exports `grounded.execution`
 - `tests/unit/test_actions_*.py`, `tests/integration/test_actions_*.py`
 - `docs/modules/module-1.4-*.md`
 
@@ -113,6 +114,7 @@ A target uses exactly one strategy: `selector` alone, `role` with an optional ex
 - The resolver checks the page as it is now. It does not wait or act.
 - Element waits pass `require_present=False`, because the element may not exist yet.
 - Pass `action.observation_id` as `observation_id`.
+- A Playwright error, for example from a malformed selector, may escape the resolver. The executor categorizes it (section 6).
 
 ## 5. Action parameters
 
@@ -179,6 +181,7 @@ It satisfies both `ActionExecutor` and `AttemptAwareExecutor`. Each call:
 | Failed during or after dispatch, including a session lost mid-action | `FAILED` | `None` |
 
 - **A category guarantees nothing was dispatched.** Without one, a failed or timed-out action may have taken effect, so state must be reconciled before any retry.
+- A Playwright error before dispatch is a refusal: `SESSION_UNAVAILABLE` if the session is no longer usable, otherwise `INVALID_TARGET`. A timeout is always `TIMED_OUT` without a category.
 - `ActionContractError` becomes a result and is not raised. Cancellation and programming errors propagate.
 - `error` must not contain action values, URLs or secrets. Raw Playwright messages can contain them.
 - `SUCCEEDED` describes the mechanical action only. The executor never evaluates postconditions.
@@ -209,7 +212,7 @@ The executor saves the download to a temporary file, stores it, puts the returne
 - Every action names the observation it was planned on (`AgentAction.observation_id`).
 - Before execution, the orchestrator calls `observation_lineage_errors(scope, action, observation)`. It checks the observation ID and session. It does not check freshness.
 - Executors, resolvers and providers never create an `Observation` or invent an observation ID. An executor reports no post-action observation.
-- The post-action observation comes from perception, which is not implemented. `verification_errors` already requires it to be new and from the same session.
+- The post-action observation comes from perception, which is not implemented. `verification_errors` requires it to be new and from the same session. It also rejects refused actions and out-of-order timestamps.
 - Until perception exists, tests may build an action with an arbitrary `observation_id`, but must not present the result as verified.
 
 ## 8. Shared test support
@@ -230,3 +233,15 @@ Fixtures use HTTP because `NAVIGATE` rejects `file://`. Fakes must never be impo
 
 - `ExecutionConstraints.allowed_domains`, redirect policy and side-effect authorization are enforced by neither module as currently scoped.
 - `TYPE` cannot clear a field, because an empty value is rejected.
+
+## 10. Approved amendments
+
+Approved on 2026-12-25, after the integration review. `sprint-1.sha256` covers the amended files.
+
+| Path | Change |
+|---|---|
+| `grounded/models/gate.py` | An action refused before dispatch can never verify. Timestamps must follow the order before, action, after, assertion, verification |
+| `grounded/models/action.py`, `grounded/models/observation.py` | A malformed URL or URI gives a fixed error message, because the original could quote credentials |
+| `AGENTS.md` | Parallel development rules added |
+| `grounded/execution/` | Accepted as the location of the Module 1.4 implementation |
+| This manifest | Playwright errors before dispatch are categorized as refusals |

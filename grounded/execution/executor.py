@@ -7,7 +7,7 @@ from time import monotonic
 from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
-from grounded.browser import SessionProvider, TargetResolver
+from grounded.browser import BrowserSession, SessionProvider, TargetResolver
 from grounded.errors import (
     ActionContractError,
     ErrorCategory,
@@ -58,6 +58,7 @@ class BrowserActionExecutor:
         category: ErrorCategory | None = None
         error: str | None = None
         evidence: list[ArtifactRef] = []
+        session: BrowserSession | None = None
         dispatch_started = False
         limit: float = _OPERATION_LIMIT_SECONDS
         if isinstance(action.parameters, WaitParameters):
@@ -95,9 +96,17 @@ class BrowserActionExecutor:
         except (PlaywrightTimeoutError, TimeoutError):
             status = ActionExecutionStatus.TIMED_OUT
             error = "Browser action timed out"
-        except (PlaywrightError, OSError):
+        except (PlaywrightError, OSError) as exc:
             status = ActionExecutionStatus.FAILED
             error = "Browser action could not complete"
+            if isinstance(exc, PlaywrightError) and not dispatch_started:
+                # Only target checks reach Playwright before dispatch, so the target is at
+                # fault (a malformed selector, for example) unless the session was lost.
+                usable = session is not None and session.usable
+                category = (
+                    ErrorCategory.INVALID_TARGET if usable else ErrorCategory.SESSION_UNAVAILABLE
+                )
+                error = "Browser action refused"
 
         return ActionResult(
             action_id=action.action_id,
